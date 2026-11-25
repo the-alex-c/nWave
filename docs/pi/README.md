@@ -80,22 +80,64 @@ Level 3 adds role agents, an `Agent` tool and typed replies.
   The plugin owns its files through the manifest and refuses a foreign `nw-*.md`.
 - **`pi-code-nwave`:** a small pi package in this repo, loaded by local path. It
   registers `Agent(subagent_type, prompt)`, which delegates to pi-code's `subagent` and
-  hides `subagent` from the model. The roster text is rewritten to match. A child
+  hides `subagent` from the model. Package entries match by resolved path (symlinks
+  followed, relative spellings resolved against the pi dir), so a `settings.json` entry
+  written as a relative path still counts as installed and is not duplicated. The roster text is rewritten to match. A child
   failure comes back as a typed `Agent failed (<kind>): <detail>` with `isError:true`.
 - **Typed replies:** one `submit_<role>` tool per installed `nw-*` agent, generated from
   `role_envelope_schemas.json` (roles without their own schema get the floor schema).
   A child with no valid submit is a typed failure (`envelope`); there is no prose
   parsing and no nudge. A child stopped at `maxTurns` is ok with `partial: true`.
+- **Submit reminder:** the pi `Agent` wrapper appends one line to every `nw-*` child
+  prompt naming the role's own `submit_<role>` tool, so a long real-work turn still
+  ends with the accepted submit call. It shares `submitToolName` with the envelope
+  check, so reminder and check cannot disagree. This reminder is host-scoped: the
+  bundles are host-agnostic, so only the pi wrapper adds it. A drift test pins the
+  Python (`submit_tool`) and TypeScript (`submitToolName`) name derivations to the
+  same rule.
+- **Request log:** every `Agent` call appends one `nwdes measure --requests`-shaped
+  record (role, task/slice `null`, start/end, `continuation`/`rework` `false`) to
+  `~/.pi/agent/nwave-requests/<session-id>.jsonl`. When pi reports the observed child
+  model the record gains `model: {provider, model}` (split at the first `/`); with no
+  reported model the field is omitted. A logging failure never fails the delegation.
+  Records needing continuation or rework must be edited by hand.
 - **Models:** children are not pinned to the parent's model. `model: inherit` runs on
   pi's default model (or `CLAUDE_CODE_SUBAGENT_MODEL`). A bad default fails typed.
+  Expanding the nWave-ai model provider list is deferred: [ADR](../reference/adr-defer-nwave-ai-model-provider-expansion.md).
 
 Decisions: [delegation ADR](research/rung-3/adr-pi-delegation-for-rung-3.md),
 [role-tool mapping ADR](research/rung-3/adr-pi-role-tool-mapping.md),
-[session format ADR](research/rung-3/adr-pi-session-format.md).
+[session format ADR](research/rung-3/adr-pi-session-format.md),
+[dispatch model-facts record](../reference/dispatch-model-facts-record.md),
+[deferred provider ADR](../reference/adr-defer-nwave-ai-model-provider-expansion.md).
 Evidence: `research/rung-3/`.
 
 At levels 1 and 2 there are no role agents or delegation: skills run as methodology
 guidance and `nwdes` is used from the shell.
+
+## Subagent session transcripts (optional)
+
+pi-code spawns children with `--no-session` and deletes a background run's session
+dir when it leaves the registry, so a failed child (an envelope rejection, say)
+leaves no transcript to autopsy. `scripts/install/patch_pi_code_sessions.py` patches
+the installed pi-code so that when `PI_CODE_SUBAGENT_SESSIONS` is on
+(`1`/`on`/`true`/`yes`) every child persists its session under
+`PI_CODE_SUBAGENT_SESSIONS_DIR` or `~/.pi/agent/subagent-sessions`, one directory per
+child, where `pi -c` and `/resume` never offer it. Unset or `off` restores pi-code's
+exact default.
+
+- Standalone, not run by `install`/`verify`/`uninstall`:
+  `python scripts/install/patch_pi_code_sessions.py [--pi-code-root PATH] [--no-repair]`.
+  Default root: the npm-installed pi-code under `~/.pi/agent/npm/node_modules/pi-code`.
+- Idempotent, guarded by `nwave-patch` markers; safe to re-run after a pi-code
+  upgrade. A tree that matches neither pristine nor patched content is fatal
+  (`does not look like a pi-code package`, exit 1) and nothing is written.
+- `--no-repair` skips the v1 misplacement repair.
+- Tests: `tests/install/test_patch_pi_code_sessions.py`.
+
+To undo: `pi remove pi-code`, then `nwave-ai install --platform pi` reinstalls a
+pristine copy. A plain re-install does not help — `ensure()` keeps an already
+canonical entry as is.
 
 ## Code map
 
@@ -112,6 +154,7 @@ guidance and `nwdes` is used from the shell.
 | `Agent` wrapper, `submit_<role>` tools, failure classifier | `pi-code-nwave/extensions/` |
 | Committed copy of the role envelope schemas | `pi-code-nwave/role_envelope_schemas.json` |
 | `pi()` shell-rc block | `scripts/shared/pi_shell_rc.py` |
+| Optional subagent-session patch for installed pi-code | `scripts/install/patch_pi_code_sessions.py` |
 | `pi` host and `PreToolUse` entry for pi | `nwave_ai/hooks/__main__.py`, `nwave_ai/hooks/registration.py` |
 | `--platform pi` registration | `scripts/install/install_nwave.py` |
 | Verify / uninstall | `scripts/install/verify_nwave.py`, `scripts/install/uninstall_nwave.py` |

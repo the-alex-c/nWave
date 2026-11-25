@@ -1,6 +1,6 @@
 PLATFORM ?= pi
 
-.PHONY: test-py test-js install upgrade
+.PHONY: test-py test-js install upgrade patch
 
 test: test-py test-js
 
@@ -15,3 +15,6 @@ install:
 
 upgrade: install
 	nwave-ai install --platform $(PLATFORM)
+
+patch:
+	uv run python scripts/install/patch_pi_code_sessions.py
