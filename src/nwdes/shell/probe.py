@@ -503,16 +503,24 @@ def _run_declared(root, plan):
         return checked(
             None, (packets.executable_defect(plan.executable, status, plan.remedy),)
         )
-    try:
-        result = subprocess.run(
+
+    def launch(executable, **extra):
+        return subprocess.run(
             plan.argv,
-            executable=f"/dev/fd/{handle}",
-            pass_fds=(handle,),
+            executable=executable,
             cwd=plan.cwd,
             env=dict(plan.environment),
             capture_output=True,
             check=False,
+            **extra,
         )
+
+    try:
+        try:
+            result = launch(f"/dev/fd/{handle}", pass_fds=(handle,))
+        except PermissionError:
+            # macOS refuses execve(/dev/fd/N) of shebang scripts; run the checked path by name.
+            result = launch(str(Path(root) / plan.executable))
     except OSError as error:
         return checked(
             None,
