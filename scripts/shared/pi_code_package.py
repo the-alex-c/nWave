@@ -7,6 +7,7 @@ existing pi-code the user installed is left as is, and never removed.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -61,7 +62,8 @@ def same_source(pi_dir: Path, entry: Any, source: str) -> bool:
     candidate = entry_source(entry)
     if not isinstance(candidate, str):
         return False
-    return Path(pi_dir / candidate).resolve() == Path(source).resolve()
+    # normpath first: pi writes the relative path lexically (pi_dir may be a symlink).
+    return Path(os.path.normpath(pi_dir / candidate)).resolve() == Path(source).resolve()
 
 
 def _find(document: dict[str, Any]) -> Any:
