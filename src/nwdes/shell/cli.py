@@ -2658,7 +2658,7 @@ def _head_blobs(root, head, paths):
         return Built(())
     listed = _commit_git(
         root,
-        ("--literal-pathspecs", "ls-tree", "-rz", "--full-tree", head, "--", *paths),
+        ("--literal-pathspecs", "ls-tree", "-rz", head, "--", *paths),
     )
     if isinstance(listed, Refused):
         return listed
