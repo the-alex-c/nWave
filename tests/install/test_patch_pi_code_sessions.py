@@ -144,7 +144,10 @@ def pristine_copy(live_install: Path, tmp_path: Path) -> Path:
         (BG_PATCHED_MKDTEMP, BG_PRISTINE_MKDTEMP),
         (BG_PATCHED_RM, BG_PRISTINE_RM),
     ):
-        assert patched in text, f"{patched[:60]}... not in live background.ts"
+        # Live install may already be pristine (e.g. fresh macOS install).
+        assert patched in text or pristine in text, (
+            f"{pristine[:60]}... in neither form in live background.ts"
+        )
         text = text.replace(patched, pristine)
     # Drop the comment lines the patch inserted (marker line plus any
     # immediately following comment continuation lines).
