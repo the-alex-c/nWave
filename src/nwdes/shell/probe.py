@@ -252,6 +252,16 @@ def _record(records, handoff, workspace):
     )
 
 
+def _new_workspace():
+    """A new empty examination workspace in the real system temp dir.
+
+    A temp dir reached through a symlink (macOS /var -> /private/var) would name the workspace by a
+    path that is not its real path; resolve it before creating the workspace (as v4.12.0 does).
+    """
+    real = Path(tempfile.gettempdir()).resolve()
+    return Path(tempfile.mkdtemp(prefix=WORKSPACE_PREFIX, dir=real))
+
+
 def materialize(root, records, handoff):
     root = Path(root).resolve()
     planned = projection(root)
@@ -263,7 +273,7 @@ def materialize(root, records, handoff):
             sys.stderr.write("\nKEPT " + path + " - " + reason + "\n")
     workspace = None
     try:
-        workspace = Path(tempfile.mkdtemp(prefix=WORKSPACE_PREFIX))
+        workspace = _new_workspace()
         (workspace / "public").mkdir()
         (workspace / "scratch").mkdir()
         for name, content in public.files:
